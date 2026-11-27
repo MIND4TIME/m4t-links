@@ -4,6 +4,13 @@ App standalone da M4T para criar turmas e os seus links (assessment + avaliaçã
 boas-vindas. Substitui o Apps Script "LINK + QR CODE GENERATOR" e a Sheet `GeneratedLinks`
 (histórico importado a 27 nov 2026 — 153 turmas, `origem = 'sheet'`).
 
+## Produção
+- **App:** https://m4t-links.vercel.app (Vercel, equipa `fidalgom4ts-projects`, projeto `m4t-links`)
+- **Repo:** https://github.com/MIND4TIME/m4t-links (privado). Push para `main` → deploy automático.
+- Variáveis na Vercel: `DATABASE_URL`, `TALLY_API_KEY`, `QUALIS_TOKEN`, `APP_PASSWORD`, `ADMIN_PASSWORD`.
+  As duas passwords estão no `.env.local` como `VERCEL_APP_PASSWORD` / `VERCEL_ADMIN_PASSWORD`
+  (em local a app fica aberta).
+
 ## Convenções
 Segue `M4T_STACK_CONVENTIONS.md` (Next 16 + React 19 + TS strict + Tailwind v4), **com um desvio:
 base de dados Neon, não Supabase** (ver abaixo). Cores só de `lib/brand.ts`, modais só com
