@@ -5,14 +5,14 @@ import type { Programa, TurmaLink } from "@/lib/links";
 
 export async function lerProgramas(soAtivos: boolean): Promise<Programa[]> {
   const rows = await db()`
-    select p.id, p.codigo, p.nome, p.tipo, p.ativo, p.ordem,
+    select p.id, p.codigo, p.nome, p.tipo, p.ativo, p.ordem, p.arquivado_em as "arquivadoEm",
            coalesce(json_agg(json_build_object(
              'lingua', l.lingua, 'assessmentUrl', l.assessment_url, 'evaluationUrl', l.evaluation_url,
              'materialUrl', l.material_url, 'emailAssunto', l.email_assunto, 'emailCorpo', l.email_corpo
            ) order by l.lingua desc) filter (where l.lingua is not null), '[]') as linguas
     from links_programas p
     left join links_programa_linguas l on l.programa_id = p.id
-    where ${!soAtivos} or p.ativo
+    where ${!soAtivos} or (p.ativo and p.arquivado_em is null)
     group by p.id
     order by p.tipo desc, p.ordem, p.codigo`;
   return rows as unknown as Programa[];

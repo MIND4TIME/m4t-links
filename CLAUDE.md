@@ -44,7 +44,7 @@ Em local sem elas fica aberto; em produção fecha. `proxy.ts`.
 | | |
 |---|---|
 | Turmas (criar em bulk, links, QR, email, editar, apagar) | `app/page.tsx`, `app/api/links/**` |
-| Programas (admin) + escolher forms do Tally | `app/admin/page.tsx`, `app/api/admin/programas/**` |
+| Programas (admin) + escolher forms do Tally + arquivar/restaurar (`arquivado_em`, `db/002`) | `app/admin/page.tsx`, `app/api/admin/programas/**` |
 | Turmas apagadas + restaurar (admin) | `app/admin/page.tsx` (`Apagadas`), `app/api/admin/apagadas` |
 | Helpers (identificador, links, email) | `lib/links.ts`; SQL em `lib/links-db.ts` |
 | Import da Sheet (uma vez) | `scripts/import-generated-links.mjs` |

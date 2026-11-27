@@ -7,6 +7,8 @@ import type { Lingua, ProgramaLingua } from "@/lib/links";
 // Atrás da password de admin (proxy.ts: /api/admin) — só quem gere os modelos.
 // GET: todos (ativos e desativados). POST: cria/atualiza um programa e as suas línguas.
 // DELETE ?id=: desativa (some da lista da equipa; as turmas já criadas ficam como estão).
+// PATCH { id, arquivar }: arquivar (arquivado_em + escondido da equipa) ou restaurar (volta escondido,
+// ativo=false — liga-se o interruptor quando for para a equipa o ver). Nunca apaga nada.
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +71,20 @@ export async function DELETE(req: NextRequest) {
     const id = req.nextUrl.searchParams.get("id");
     if (!id) return erro("Falta o id.");
     await db()`update links_programas set ativo = false, updated_at = now() where id = ${id}`;
+    return NextResponse.json({ ok: true });
+  } catch (e: unknown) {
+    return erro((e as Error).message, 500);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const b = (await req.json()) as { id?: string; arquivar?: boolean };
+    if (!b.id) return erro("Falta o id.");
+    const rows = b.arquivar
+      ? await db()`update links_programas set arquivado_em = now(), ativo = false, updated_at = now() where id = ${b.id} returning id`
+      : await db()`update links_programas set arquivado_em = null, ativo = false, updated_at = now() where id = ${b.id} returning id`;
+    if (!rows.length) return erro("Programa não encontrado.", 404);
     return NextResponse.json({ ok: true });
   } catch (e: unknown) {
     return erro((e as Error).message, 500);

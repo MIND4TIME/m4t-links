@@ -5,7 +5,8 @@
 // Por língua: formulário de assessment e de avaliação (escolhidos do Tally ou colados), pasta de
 // material e o email de boas-vindas. O interruptor "Na lista da equipa" decide o que aparece no seletor
 // de quem cria turmas — um custom novo nasce escondido e só aparece quando o ligares. As turmas já
-// criadas não mudam (guardam os links com que foram criadas).
+// criadas não mudam (guardam os links com que foram criadas). "Arquivar" tira um programa velho da lista
+// e da equipa para a secção "Programas arquivados" (recolhida), de onde se restaura.
 
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
@@ -42,12 +43,21 @@ export default function AdminPage() {
     carregar();
   }
 
+  // Arquivar: sai da equipa e da lista principal (vai para "Arquivados"). Restaurar volta escondido.
+  async function arquivar(p: Programa, arquivar: boolean) {
+    setErro(null);
+    setProgramas((ps) => ps?.map((x) => (x.id === p.id ? { ...x, ativo: false, arquivadoEm: arquivar ? new Date().toISOString() : null } : x)) ?? ps); // otimista
+    const r = await fetch("/api/admin/programas", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: p.id, arquivar }) });
+    if (!r.ok) setErro((await r.json()).error ?? "Erro a arquivar.");
+    carregar();
+  }
+
   const duplicar = (p: Programa): Rascunho => ({
     ...p, id: undefined, codigo: `${p.codigo}-`, nome: `${p.nome} — `, tipo: "custom", ativo: false, ordem: 100, linguas: p.linguas.map((l) => ({ ...l })),
   });
 
   const secao = (tipo: "standard" | "custom", titulo: string, nota: string) => {
-    const lista = programas?.filter((p) => p.tipo === tipo) ?? [];
+    const lista = programas?.filter((p) => p.tipo === tipo && !p.arquivadoEm) ?? [];
     return (
       <section className="bg-white rounded-xl shadow-sm p-5 space-y-3">
         <div>
@@ -95,6 +105,9 @@ export default function AdminPage() {
                 <button onClick={() => setEditar(duplicar(p))} className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">
                   Duplicar como custom
                 </button>
+                <button onClick={() => arquivar(p, true)} title="Sai da lista e da equipa; fica em Arquivados. As turmas já criadas não mudam." className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 transition">
+                  Arquivar
+                </button>
               </div>
             </li>
           ))}
@@ -125,6 +138,7 @@ export default function AdminPage() {
           <>
             {secao("standard", "Standard", "Os programas de catálogo.")}
             {secao("custom", "Custom", "Programas à medida — normalmente um standard duplicado e ajustado. Nascem escondidos: liga o interruptor para a equipa os ver.")}
+            <Arquivados programas={programas.filter((p) => p.arquivadoEm)} onRestaurar={(p) => arquivar(p, false)} />
             <Apagadas />
           </>
         )}
@@ -281,6 +295,44 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
         {erro && <p className="text-red-500 text-xs">{erro}</p>}
       </div>
     </Modal>
+  );
+}
+
+/** Programas arquivados — recolhidos; restaurar devolve-o à lista principal, escondido da equipa. */
+function Arquivados({ programas, onRestaurar }: { programas: Programa[]; onRestaurar: (p: Programa) => void }) {
+  if (!programas.length) return null;
+  return (
+    <details className="bg-white rounded-xl shadow-sm p-5 group">
+      <summary className="cursor-pointer list-none select-none">
+        <h2 className="inline text-xs font-bold uppercase tracking-wide text-gray-500">
+          <span className="inline-block transition-transform group-open:rotate-90 mr-1">›</span>
+          Programas arquivados <span className="font-normal normal-case text-gray-400">· {programas.length}</span>
+        </h2>
+        <p className="text-xs text-gray-400 mt-0.5">Fora da lista e da equipa. As turmas criadas com eles continuam iguais.</p>
+      </summary>
+      <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl mt-3">
+        {programas.map((p) => (
+          <li key={p.id} className="flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2.5">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-500">
+                {p.codigo} <span className="text-gray-400 font-normal">— {p.nome}</span>
+              </p>
+              <div className="flex flex-wrap gap-1.5 mt-0.5">
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{p.tipo === "custom" ? "Custom" : "Standard"}</span>
+                {p.arquivadoEm && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">arquivado {dataHora(p.arquivadoEm)}</span>}
+              </div>
+            </div>
+            <button
+              onClick={() => onRestaurar(p)}
+              className="shrink-0 text-xs font-medium px-3 py-1.5 rounded-lg border transition hover:bg-gray-50"
+              style={{ color: BRAND.teal, borderColor: `${BRAND.teal}55` }}
+            >
+              Restaurar
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

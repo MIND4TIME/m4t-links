@@ -21,6 +21,8 @@ export interface Programa {
   ativo: boolean;
   ordem: number;
   linguas: ProgramaLingua[];
+  /** Arquivado no admin: some da equipa e da lista principal. As turmas existentes não mudam. */
+  arquivadoEm?: string | null;
 }
 
 export interface TurmaLink {
