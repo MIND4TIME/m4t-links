@@ -1,0 +1,291 @@
+"use client";
+
+// /admin — Programas: os modelos que a equipa usa para criar turmas. Atrás da password de admin.
+// Standard (P365, CIO…) e custom (feitos à medida, normalmente a partir de um standard).
+// Por língua: formulário de assessment e de avaliação (escolhidos do Tally ou colados), pasta de
+// material e o email de boas-vindas. Desativar tira o programa da lista da equipa; as turmas já
+// criadas não mudam (guardam os links com que foram criadas).
+
+import { useCallback, useEffect, useState } from "react";
+import Modal from "@/components/Modal";
+import { BRAND } from "@/lib/brand";
+import type { Lingua, Programa, ProgramaLingua } from "@/lib/links";
+
+interface FormTally {
+  id: string;
+  nome: string;
+  url: string;
+  tipo: "assessment" | "evaluation";
+  lingua: Lingua | null;
+  submissoes: number;
+}
+
+const input = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#3a9fa4]";
+const label = "block text-xs text-gray-500 mb-1";
+
+const linguaVazia = (lingua: Lingua): ProgramaLingua => ({ lingua, assessmentUrl: null, evaluationUrl: null, materialUrl: null, emailAssunto: null, emailCorpo: null });
+
+type Rascunho = Omit<Programa, "id"> & { id?: string };
+
+export default function AdminPage() {
+  const [programas, setProgramas] = useState<Programa[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [editar, setEditar] = useState<Rascunho | null>(null);
+
+  const carregar = useCallback(async () => {
+    const r = await fetch("/api/admin/programas");
+    const j = await r.json();
+    if (!r.ok) return setErro(j.error ?? "Erro a carregar.");
+    setProgramas(j.programas);
+  }, []);
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function alternarAtivo(p: Programa) {
+    await fetch("/api/admin/programas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...p, ativo: !p.ativo }) });
+    carregar();
+  }
+
+  const duplicar = (p: Programa): Rascunho => ({
+    ...p, id: undefined, codigo: `${p.codigo}-`, nome: `${p.nome} — `, tipo: "custom", ativo: true, ordem: 100, linguas: p.linguas.map((l) => ({ ...l })),
+  });
+
+  const secao = (tipo: "standard" | "custom", titulo: string, nota: string) => {
+    const lista = programas?.filter((p) => p.tipo === tipo) ?? [];
+    return (
+      <section className="bg-white rounded-xl shadow-sm p-5 space-y-3">
+        <div>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">{titulo} <span className="font-normal normal-case text-gray-400">· {lista.length}</span></h2>
+          <p className="text-xs text-gray-400 mt-0.5">{nota}</p>
+        </div>
+        {lista.length === 0 && <p className="text-sm text-gray-400">Nenhum ainda.</p>}
+        <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
+          {lista.map((p) => (
+            <li key={p.id} className={`flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2.5 ${p.ativo ? "" : "opacity-50"}`}>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-800">
+                  {p.codigo} <span className="text-gray-400 font-normal">— {p.nome}</span>
+                </p>
+                <div className="flex gap-1.5 mt-0.5">
+                  {p.linguas.map((l) => (
+                    <span key={l.lingua} className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                      {l.lingua} · {[l.assessmentUrl && "assessment", l.evaluationUrl && "avaliação"].filter(Boolean).join(" + ") || "sem links"}
+                    </span>
+                  ))}
+                  {!p.ativo && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">desativado</span>}
+                </div>
+              </div>
+              <div className="flex gap-1.5 shrink-0">
+                <button onClick={() => setEditar({ ...p, linguas: p.linguas.map((l) => ({ ...l })) })} className="text-xs font-medium px-3 py-1.5 rounded-lg text-white hover:opacity-90 transition" style={{ background: BRAND.teal }}>
+                  Editar
+                </button>
+                <button onClick={() => setEditar(duplicar(p))} className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">
+                  Duplicar como custom
+                </button>
+                <button onClick={() => alternarAtivo(p)} className="text-xs font-medium px-3 py-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition">
+                  {p.ativo ? "Desativar" : "Ativar"}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  };
+
+  return (
+    <main className="min-h-screen bg-gray-50 p-4 sm:p-8">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold" style={{ color: BRAND.teal }}>Programas</h1>
+            <p className="text-sm text-gray-500 mt-1">Os modelos que a equipa escolhe ao criar turmas. Só se editam aqui.</p>
+          </div>
+          <button
+            onClick={() => setEditar({ codigo: "", nome: "", tipo: "custom", ativo: true, ordem: 100, linguas: [linguaVazia("PT")] })}
+            className="px-4 py-2 rounded-lg text-white text-sm font-semibold hover:opacity-90 transition shrink-0"
+            style={{ background: BRAND.teal }}
+          >
+            + Novo programa
+          </button>
+        </div>
+        {erro && <p className="text-red-500 text-sm">{erro}</p>}
+        {!programas && !erro && <p className="text-sm text-gray-400">A carregar…</p>}
+        {programas && (
+          <>
+            {secao("standard", "Standard", "Os programas de catálogo.")}
+            {secao("custom", "Custom", "Programas à medida — normalmente um standard duplicado e ajustado (formulários, email).")}
+          </>
+        )}
+      </div>
+      {editar && (
+        <EditorPrograma
+          inicial={editar}
+          onClose={() => setEditar(null)}
+          onGuardado={() => {
+            setEditar(null);
+            carregar();
+          }}
+        />
+      )}
+    </main>
+  );
+}
+
+function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; onClose: () => void; onGuardado: () => void }) {
+  const [p, setP] = useState<Rascunho>(inicial);
+  const [lingua, setLingua] = useState<Lingua>(inicial.linguas[0]?.lingua ?? "PT");
+  const [forms, setForms] = useState<FormTally[] | "a carregar" | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aGuardar, setAGuardar] = useState(false);
+
+  useEffect(() => {
+    setForms("a carregar");
+    fetch("/api/admin/programas/tally")
+      .then((r) => r.json())
+      .then((j) => setForms(j.forms ?? null), () => setForms(null));
+  }, []);
+
+  const pl = p.linguas.find((l) => l.lingua === lingua) ?? null;
+  const setPl = (patch: Partial<ProgramaLingua>) => setP((x) => ({ ...x, linguas: x.linguas.map((l) => (l.lingua === lingua ? { ...l, ...patch } : l)) }));
+  const temLingua = (l: Lingua) => p.linguas.some((x) => x.lingua === l);
+  const alternarLingua = (l: Lingua) =>
+    setP((x) => ({ ...x, linguas: temLingua(l) ? x.linguas.filter((y) => y.lingua !== l) : [...x.linguas, linguaVazia(l)] }));
+
+  async function guardar() {
+    setErro(null);
+    setAGuardar(true);
+    const r = await fetch("/api/admin/programas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) });
+    const j = await r.json();
+    setAGuardar(false);
+    if (!r.ok) return setErro(j.error ?? "Erro a guardar.");
+    onGuardado();
+  }
+
+  const escolherTally = (campo: "assessmentUrl" | "evaluationUrl", tipo: FormTally["tipo"]) =>
+    Array.isArray(forms) && (
+      <select value="" onChange={(e) => e.target.value && setPl({ [campo]: e.target.value })} className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-600 max-w-[14rem]">
+        <option value="">Escolher do Tally…</option>
+        {[...forms]
+          .sort((a, b) => Number(b.tipo === tipo) - Number(a.tipo === tipo) || Number(b.lingua === lingua) - Number(a.lingua === lingua))
+          .map((f) => (
+            <option key={f.id} value={f.url}>
+              {f.nome} ({f.submissoes})
+            </option>
+          ))}
+      </select>
+    );
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={inicial.id ? `Editar ${inicial.codigo}` : "Novo programa"}
+      size="lg"
+      footer={
+        <>
+          <button onClick={onClose} className="flex-1 py-2 rounded-xl border border-gray-200 text-gray-500 text-sm hover:bg-gray-50 transition">Cancelar</button>
+          <button onClick={guardar} disabled={aGuardar} className="flex-1 py-2 rounded-xl text-white text-sm font-semibold hover:opacity-90 transition disabled:opacity-60" style={{ background: BRAND.teal }}>
+            {aGuardar ? "A guardar…" : "Guardar"}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-[8rem_1fr] gap-3">
+          <div>
+            <label className={label}>Código *</label>
+            <input value={p.codigo} onChange={(e) => setP({ ...p, codigo: e.target.value.toUpperCase().replace(/\s/g, "") })} placeholder="P365" className={input} />
+          </div>
+          <div>
+            <label className={label}>Nome (vai no email) *</label>
+            <input value={p.nome} onChange={(e) => setP({ ...p, nome: e.target.value })} placeholder="Productivity 365" className={input} />
+          </div>
+        </div>
+        {inicial.id && inicial.codigo !== p.codigo && (
+          <p className="text-xs rounded-lg px-3 py-2 bg-amber-50 text-amber-700">O código entra no identificador. Só afeta turmas novas — as já criadas mantêm o identificador.</p>
+        )}
+        <div className="flex items-center gap-4 text-sm">
+          <span className="text-xs text-gray-500">Tipo</span>
+          {(["standard", "custom"] as const).map((t) => (
+            <label key={t} className="flex items-center gap-1.5 text-gray-700">
+              <input type="radio" checked={p.tipo === t} onChange={() => setP({ ...p, tipo: t })} /> {t === "standard" ? "Standard" : "Custom"}
+            </label>
+          ))}
+        </div>
+
+        <div className="border-t border-gray-100 pt-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="inline-flex bg-gray-50 rounded-xl p-1 border border-gray-200/60">
+              {(["PT", "EN"] as Lingua[]).map((l) => (
+                <button
+                  key={l}
+                  onClick={() => temLingua(l) && setLingua(l)}
+                  className={`px-3 py-1 rounded-lg text-sm font-medium transition ${lingua === l && temLingua(l) ? "text-white shadow-sm" : temLingua(l) ? "text-gray-600" : "text-gray-300"}`}
+                  style={lingua === l && temLingua(l) ? { background: BRAND.teal } : undefined}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-3 text-xs text-gray-500">
+              {(["PT", "EN"] as Lingua[]).map((l) => (
+                <label key={l} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={temLingua(l)}
+                    onChange={() => {
+                      alternarLingua(l);
+                      if (!temLingua(l)) setLingua(l);
+                    }}
+                  />
+                  {l}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {forms === "a carregar" && <p className="text-xs text-gray-400">A ler os formulários do Tally…</p>}
+
+          {pl ? (
+            <div className="space-y-3">
+              {(
+                [
+                  ["assessmentUrl", "Assessment", "assessment"],
+                  ["evaluationUrl", "Avaliação", "evaluation"],
+                ] as const
+              ).map(([campo, nome, tipo]) => (
+                <div key={campo}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-gray-500">{nome}</span>
+                    {escolherTally(campo, tipo)}
+                  </div>
+                  <input value={pl[campo] ?? ""} onChange={(e) => setPl({ [campo]: e.target.value || null })} placeholder="https://surveys.mind4time.com/… (sem ?client=)" className={input} />
+                </div>
+              ))}
+              <div>
+                <label className={label}>Material de apoio (opcional)</label>
+                <input value={pl.materialUrl ?? ""} onChange={(e) => setPl({ materialUrl: e.target.value || null })} placeholder="Pasta do Drive" className={input} />
+              </div>
+              <div>
+                <label className={label}>Assunto do email</label>
+                <input value={pl.emailAssunto ?? ""} onChange={(e) => setPl({ emailAssunto: e.target.value || null })} className={input} />
+              </div>
+              <div>
+                <label className={label}>Corpo do email</label>
+                <textarea value={pl.emailCorpo ?? ""} onChange={(e) => setPl({ emailCorpo: e.target.value || null })} rows={9} className={`${input} font-mono text-xs leading-relaxed`} />
+                <p className="text-[11px] text-gray-400 mt-1">
+                  Variáveis: {"{programa}"} {"{data}"} {"{assessment}"} {"{material}"} {"{cliente}"} {"{turma}"}. O {"{material}"} só aparece se houver pasta.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400">Marca pelo menos uma língua.</p>
+          )}
+        </div>
+        {erro && <p className="text-red-500 text-xs">{erro}</p>}
+      </div>
+    </Modal>
+  );
+}
