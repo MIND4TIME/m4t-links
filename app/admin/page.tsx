@@ -15,7 +15,7 @@ interface FormTally {
   id: string;
   nome: string;
   url: string;
-  tipo: "assessment" | "evaluation";
+  tipo: "assessment" | "evaluation" | "outro";
   lingua: Lingua | null;
   submissoes: number;
 }
@@ -163,19 +163,32 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
     onGuardado();
   }
 
-  const escolherTally = (campo: "assessmentUrl" | "evaluationUrl", tipo: FormTally["tipo"]) =>
-    Array.isArray(forms) && (
+  // Seletor do Tally agrupado: primeiro o tipo do campo (Assessment ou Avaliação), depois o outro tipo,
+  // depois "Outros". Em cada grupo, primeiro a língua que está aberta e os mais usados.
+  const GRUPOS: Record<FormTally["tipo"], string> = { assessment: "Assessment", evaluation: "Avaliação", outro: "Outros (feedback, inquéritos…)" };
+  const escolherTally = (campo: "assessmentUrl" | "evaluationUrl", tipo: "assessment" | "evaluation") => {
+    if (!Array.isArray(forms)) return null;
+    const ordem: FormTally["tipo"][] = tipo === "assessment" ? ["assessment", "evaluation", "outro"] : ["evaluation", "assessment", "outro"];
+    return (
       <select value="" onChange={(e) => e.target.value && setPl({ [campo]: e.target.value })} className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-600 max-w-[14rem]">
         <option value="">Escolher do Tally…</option>
-        {[...forms]
-          .sort((a, b) => Number(b.tipo === tipo) - Number(a.tipo === tipo) || Number(b.lingua === lingua) - Number(a.lingua === lingua))
-          .map((f) => (
-            <option key={f.id} value={f.url}>
-              {f.nome} ({f.submissoes})
-            </option>
-          ))}
+        {ordem.map((g) => {
+          const lista = forms
+            .filter((f) => f.tipo === g)
+            .sort((a, b) => Number(b.lingua === lingua) - Number(a.lingua === lingua) || b.submissoes - a.submissoes);
+          return lista.length ? (
+            <optgroup key={g} label={`${GRUPOS[g]}${g === tipo ? " ✓" : ""}`}>
+              {lista.map((f) => (
+                <option key={f.id} value={f.url}>
+                  {f.lingua ? `${f.lingua} · ` : ""}{f.nome} — {f.submissoes} resp.
+                </option>
+              ))}
+            </optgroup>
+          ) : null;
+        })}
       </select>
     );
+  };
 
   return (
     <Modal

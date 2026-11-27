@@ -1,23 +1,41 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { listAllForms } from "@/lib/tally";
 import { linkTally } from "@/lib/links";
-import { inferirLingua, inferirTipoForm } from "@/lib/forms";
+import { inferirLingua } from "@/lib/forms";
 
 // GET /api/admin/programas/tally — formulários do Tally para escolher num programa, já com o
-// link no domínio M4T (surveys.mind4time.com/r/<id>). Mais recentes primeiro (o Tally já ordena).
+// link no domínio M4T (surveys.mind4time.com/r/<id>) e classificados para o seletor:
+//   assessment  → nome diz "assessment"/"template"
+//   evaluation  → nome diz "avaliação"/"evaluation", ou o ReportStudio classificou-o assim (rse_forms.tipo)
+//   outro       → o resto (feedback, inquéritos, surveys…)
+// A língua vem do nome ([PT]/[EN]) ou, se faltar, do rse_forms.
 
 export const dynamic = "force-dynamic";
 
+type Tipo = "assessment" | "evaluation" | "outro";
+
+function classificar(nome: string, curado: string | null): Tipo {
+  if (/avalia|evaluation/i.test(nome)) return "evaluation";
+  if (/assessment|template/i.test(nome)) return "assessment";
+  if (curado === "evaluation") return "evaluation";
+  return "outro";
+}
+
 export async function GET() {
   try {
-    const forms = await listAllForms();
+    const [forms, curados] = await Promise.all([
+      listAllForms(),
+      db()`select tally_form_id, tipo, lingua from rse_forms` as unknown as Promise<{ tally_form_id: string; tipo: string | null; lingua: string | null }[]>,
+    ]);
+    const c = new Map(curados.map((r) => [r.tally_form_id, r]));
     return NextResponse.json({
       forms: forms.map((f) => ({
         id: f.id,
         nome: f.name,
         url: linkTally(f.id),
-        tipo: inferirTipoForm(f.name),
-        lingua: inferirLingua(f.name)?.toUpperCase() ?? null,
+        tipo: classificar(f.name, c.get(f.id)?.tipo ?? null),
+        lingua: (inferirLingua(f.name) ?? c.get(f.id)?.lingua)?.toUpperCase() ?? null,
         submissoes: f.numberOfSubmissions,
       })),
     });
