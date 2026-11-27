@@ -3,7 +3,8 @@
 // /admin — Programas: os modelos que a equipa usa para criar turmas. Atrás da password de admin.
 // Standard (P365, CIO…) e custom (feitos à medida, normalmente a partir de um standard).
 // Por língua: formulário de assessment e de avaliação (escolhidos do Tally ou colados), pasta de
-// material e o email de boas-vindas. Desativar tira o programa da lista da equipa; as turmas já
+// material e o email de boas-vindas. O interruptor "Na lista da equipa" decide o que aparece no seletor
+// de quem cria turmas — um custom novo nasce escondido e só aparece quando o ligares. As turmas já
 // criadas não mudam (guardam os links com que foram criadas).
 
 import { useCallback, useEffect, useState } from "react";
@@ -43,12 +44,14 @@ export default function AdminPage() {
   }, [carregar]);
 
   async function alternarAtivo(p: Programa) {
-    await fetch("/api/admin/programas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...p, ativo: !p.ativo }) });
+    setProgramas((ps) => ps?.map((x) => (x.id === p.id ? { ...x, ativo: !p.ativo } : x)) ?? ps); // otimista
+    const r = await fetch("/api/admin/programas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...p, ativo: !p.ativo }) });
+    if (!r.ok) setErro((await r.json()).error ?? "Erro a guardar.");
     carregar();
   }
 
   const duplicar = (p: Programa): Rascunho => ({
-    ...p, id: undefined, codigo: `${p.codigo}-`, nome: `${p.nome} — `, tipo: "custom", ativo: true, ordem: 100, linguas: p.linguas.map((l) => ({ ...l })),
+    ...p, id: undefined, codigo: `${p.codigo}-`, nome: `${p.nome} — `, tipo: "custom", ativo: false, ordem: 100, linguas: p.linguas.map((l) => ({ ...l })),
   });
 
   const secao = (tipo: "standard" | "custom", titulo: string, nota: string) => {
@@ -56,15 +59,20 @@ export default function AdminPage() {
     return (
       <section className="bg-white rounded-xl shadow-sm p-5 space-y-3">
         <div>
-          <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">{titulo} <span className="font-normal normal-case text-gray-400">· {lista.length}</span></h2>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">
+            {titulo}{" "}
+            <span className="font-normal normal-case text-gray-400">
+              · {lista.filter((p) => p.ativo).length} de {lista.length} na lista da equipa
+            </span>
+          </h2>
           <p className="text-xs text-gray-400 mt-0.5">{nota}</p>
         </div>
         {lista.length === 0 && <p className="text-sm text-gray-400">Nenhum ainda.</p>}
         <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
           {lista.map((p) => (
-            <li key={p.id} className={`flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2.5 ${p.ativo ? "" : "opacity-50"}`}>
+            <li key={p.id} className="flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2.5">
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-800">
+                <p className={`text-sm font-medium ${p.ativo ? "text-gray-800" : "text-gray-400"}`}>
                   {p.codigo} <span className="text-gray-400 font-normal">— {p.nome}</span>
                 </p>
                 <div className="flex gap-1.5 mt-0.5">
@@ -73,18 +81,27 @@ export default function AdminPage() {
                       {l.lingua} · {[l.assessmentUrl && "assessment", l.evaluationUrl && "avaliação"].filter(Boolean).join(" + ") || "sem links"}
                     </span>
                   ))}
-                  {!p.ativo && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">desativado</span>}
+                  {!p.ativo && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">escondido da equipa</span>}
                 </div>
               </div>
-              <div className="flex gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => alternarAtivo(p)}
+                  role="switch"
+                  aria-checked={p.ativo}
+                  title={p.ativo ? "Aparece no seletor da equipa — clicar para esconder" : "Escondido da equipa — clicar para mostrar"}
+                  className="flex items-center gap-2 mr-2 text-xs text-gray-500"
+                >
+                  <span className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors" style={{ background: p.ativo ? BRAND.tealFocus : "#d1d5db" }}>
+                    <span className={`h-3.5 w-3.5 rounded-full bg-white transition-transform ${p.ativo ? "translate-x-4" : "translate-x-1"}`} />
+                  </span>
+                  Na lista da equipa
+                </button>
                 <button onClick={() => setEditar({ ...p, linguas: p.linguas.map((l) => ({ ...l })) })} className="text-xs font-medium px-3 py-1.5 rounded-lg text-white hover:opacity-90 transition" style={{ background: BRAND.teal }}>
                   Editar
                 </button>
                 <button onClick={() => setEditar(duplicar(p))} className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">
                   Duplicar como custom
-                </button>
-                <button onClick={() => alternarAtivo(p)} className="text-xs font-medium px-3 py-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition">
-                  {p.ativo ? "Desativar" : "Ativar"}
                 </button>
               </div>
             </li>
@@ -103,7 +120,7 @@ export default function AdminPage() {
             <p className="text-sm text-gray-500 mt-1">Os modelos que a equipa escolhe ao criar turmas. Só se editam aqui.</p>
           </div>
           <button
-            onClick={() => setEditar({ codigo: "", nome: "", tipo: "custom", ativo: true, ordem: 100, linguas: [linguaVazia("PT")] })}
+            onClick={() => setEditar({ codigo: "", nome: "", tipo: "custom", ativo: false, ordem: 100, linguas: [linguaVazia("PT")] })}
             className="px-4 py-2 rounded-lg text-white text-sm font-semibold hover:opacity-90 transition shrink-0"
             style={{ background: BRAND.teal }}
           >
@@ -115,7 +132,7 @@ export default function AdminPage() {
         {programas && (
           <>
             {secao("standard", "Standard", "Os programas de catálogo.")}
-            {secao("custom", "Custom", "Programas à medida — normalmente um standard duplicado e ajustado (formulários, email).")}
+            {secao("custom", "Custom", "Programas à medida — normalmente um standard duplicado e ajustado. Nascem escondidos: liga o interruptor para a equipa os ver.")}
             <Apagadas />
           </>
         )}
@@ -219,6 +236,9 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
         </div>
         {inicial.id && inicial.codigo !== p.codigo && (
           <p className="text-xs rounded-lg px-3 py-2 bg-amber-50 text-amber-700">O código entra no identificador. Só afeta turmas novas — as já criadas mantêm o identificador.</p>
+        )}
+        {!inicial.id && (
+          <p className="text-xs rounded-lg px-3 py-2 bg-gray-50 text-gray-500">Fica escondido da equipa até ligares &quot;Na lista da equipa&quot; na lista de programas.</p>
         )}
         <div className="flex items-center gap-4 text-sm">
           <span className="text-xs text-gray-500">Tipo</span>
