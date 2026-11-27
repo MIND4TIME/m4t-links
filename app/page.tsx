@@ -206,6 +206,9 @@ export default function LinksPage() {
     }
     if (w) w.location.href = j.url;
     else window.open(j.url, "_blank");
+    // Visto verde já, sem esperar pelo recarregar da lista
+    const agora = new Date().toISOString();
+    setDados((d) => d && { ...d, turmas: d.turmas.map((x) => (x.id === t.id ? { ...x, assessmentEnviadoEm: agora } : x)) });
     carregar();
   }
 
@@ -414,19 +417,33 @@ export default function LinksPage() {
                             <Chip>{t.lingua}</Chip>
                             {t.dataInicio && <Chip>início {dataPt(t.dataInicio)}</Chip>}
                             {t.respostas > 0 ? <Chip tom="teal">{t.respostas} resposta{t.respostas > 1 ? "s" : ""}</Chip> : <Chip>sem respostas</Chip>}
-                            {t.assessmentEnviadoEm && <Chip tom="verde">✓ email {new Date(t.assessmentEnviadoEm).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" })}</Chip>}
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 pl-7 md:pl-0">
-                        <button onClick={() => setVerLinks(t)} className="text-xs font-medium px-3 py-1.5 rounded-lg text-white transition hover:opacity-90" style={{ background: BRAND.teal }}>
-                          Links · QR
-                        </button>
+                        {/* Assessment: abre o email de boas-vindas no Gmail e fica com o visto verde + data
+                            (como no Apps Script antigo). Voltar a carregar reabre o email e atualiza a data. */}
                         {t.assessmentUrl && (
-                          <button onClick={() => enviarEmail(t)} className="text-xs font-medium px-3 py-1.5 rounded-lg border transition hover:bg-gray-50" style={{ color: BRAND.teal, borderColor: `${BRAND.teal}55` }}>
-                            Email
+                          <button
+                            onClick={() => enviarEmail(t)}
+                            title={t.assessmentEnviadoEm ? "Email do assessment já aberto — carregar de novo para reenviar" : "Abrir o email do assessment no Gmail"}
+                            className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border transition ${
+                              t.assessmentEnviadoEm ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100" : "hover:bg-gray-50"
+                            }`}
+                            style={t.assessmentEnviadoEm ? undefined : { color: BRAND.teal, borderColor: `${BRAND.teal}55` }}
+                          >
+                            {t.assessmentEnviadoEm && (
+                              <span className="inline-flex items-center gap-1">
+                                <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-emerald-600 text-white text-[9px] leading-none">✓</span>
+                                {new Date(t.assessmentEnviadoEm).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "2-digit", year: "2-digit" })}
+                              </span>
+                            )}
+                            Assessment
                           </button>
                         )}
+                        <button onClick={() => setVerLinks(t)} title="Link e QR da avaliação" className="text-xs font-medium px-3 py-1.5 rounded-lg text-white transition hover:opacity-90" style={{ background: BRAND.teal }}>
+                          Avaliação
+                        </button>
                         <button onClick={() => setEditar(t)} className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">
                           Editar
                         </button>
