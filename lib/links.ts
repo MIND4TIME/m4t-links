@@ -38,6 +38,7 @@ export interface TurmaLink {
   origem: "app" | "sheet";
   criadoEm: string;
   assessmentEnviadoEm: string | null;
+  apagadoEm?: string | null;
   respostas: number; // submissões no Tally com este ?client= — com respostas o identificador fica fixo
 }
 

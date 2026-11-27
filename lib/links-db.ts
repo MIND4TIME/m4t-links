@@ -30,16 +30,16 @@ async function respostasPorIdent(idents: string[]): Promise<Map<string, number>>
   return new Map((rows as { ident: string; n: number }[]).map((r) => [r.ident, r.n]));
 }
 
-export async function lerTurmas(ids?: string[]): Promise<TurmaLink[]> {
+export async function lerTurmas(ids?: string[], apagadas = false): Promise<TurmaLink[]> {
   const rows = (await db()`
-    select t.id, t.programa_id as "programaId", t.programa_codigo as "programaCodigo", p.nome as "programaNome",
+    select t.id, t.apagado_em as "apagadoEm", t.programa_id as "programaId", t.programa_codigo as "programaCodigo", p.nome as "programaNome",
            t.lingua, t.cliente, t.turma, to_char(t.data_inicio, 'YYYY-MM-DD') as "dataInicio", t.ident,
            t.assessment_url as "assessmentUrl", t.evaluation_url as "evaluationUrl", t.origem,
            t.criado_em as "criadoEm", t.assessment_enviado_em as "assessmentEnviadoEm"
     from links_turmas t
     left join links_programas p on p.id = t.programa_id
-    where t.apagado_em is null and (${ids ?? null}::uuid[] is null or t.id = any(${ids ?? null}::uuid[]))
-    order by t.cliente, t.criado_em desc`) as unknown as Omit<TurmaLink, "respostas">[];
+    where (t.apagado_em is not null) = ${apagadas} and (${ids ?? null}::uuid[] is null or t.id = any(${ids ?? null}::uuid[]))
+    order by case when ${apagadas} then t.apagado_em end desc nulls last, t.cliente, t.criado_em desc`) as unknown as Omit<TurmaLink, "respostas">[];
   const n = await respostasPorIdent(rows.map((r) => r.ident));
   return rows.map((r) => ({ ...r, respostas: n.get(r.ident) ?? 0 }));
 }
@@ -69,15 +69,26 @@ export async function excluirNoQualis(ident: string): Promise<void> {
 
 /** QUALIS: identificador corrigido → a linha da turma antiga passa a ter o OP_ID novo. */
 export async function renomearNoQualis(antigo: string, novo: string): Promise<void> {
-  await db()`delete from qualis_turmas where ident = ${novo} and excluida and nota like 'Links:%'`;
+  await reativarNoQualis([novo]);
   await db()`
     insert into qualis_turmas (ident, novo_ident, nota)
     values (${antigo}, ${novo}, 'Links: identificador corrigido')
     on conflict (ident) do update set novo_ident = ${novo}, excluida = false, updated_at = now()`;
 }
 
-/** Turma recriada com um identificador que os Links tinham apagado: volta a entrar no QUALIS. */
+/**
+ * Turma restaurada ou recriada: retira a exclusão que os Links puseram no QUALIS.
+ * Só desfaz o que os Links fizeram: tira a nota "Links: turma apagada" e o excluida; se a regra
+ * ficar vazia (sem renomear, valores fixos, "quem deu?" nem notas da curadoria), apaga a linha.
+ */
 export async function reativarNoQualis(idents: string[]): Promise<void> {
   if (!idents.length) return;
-  await db()`delete from qualis_turmas where ident = any(${idents}) and excluida and novo_ident is null and nota like 'Links:%'`;
+  await db()`
+    update qualis_turmas set excluida = false, updated_at = now(),
+      nota = nullif(btrim(replace(replace(nota, ' · Links: turma apagada', ''), 'Links: turma apagada', '')), '')
+    where ident = any(${idents}) and excluida and nota like '%Links: turma apagada%'`;
+  await db()`
+    delete from qualis_turmas
+    where ident = any(${idents}) and not excluida and novo_ident is null and not manual
+      and nps is null and formador is null and quem is null and nota is null`;
 }

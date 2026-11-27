@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { BRAND } from "@/lib/brand";
-import type { Lingua, Programa, ProgramaLingua } from "@/lib/links";
+import { dataPt, type Lingua, type Programa, type ProgramaLingua, type TurmaLink } from "@/lib/links";
 
 interface FormTally {
   id: string;
@@ -116,6 +116,7 @@ export default function AdminPage() {
           <>
             {secao("standard", "Standard", "Os programas de catálogo.")}
             {secao("custom", "Custom", "Programas à medida — normalmente um standard duplicado e ajustado (formulários, email).")}
+            <Apagadas />
           </>
         )}
       </div>
@@ -300,5 +301,87 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
         {erro && <p className="text-red-500 text-xs">{erro}</p>}
       </div>
     </Modal>
+  );
+}
+
+const dataHora = (iso: string) =>
+  new Date(iso).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Turmas apagadas pela equipa — para ver o que saiu e restaurar o que foi apagado por engano. */
+function Apagadas() {
+  const [turmas, setTurmas] = useState<TurmaLink[] | null>(null);
+  const [filtro, setFiltro] = useState("");
+  const [aRestaurar, setARestaurar] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    const r = await fetch("/api/admin/apagadas");
+    const j = await r.json();
+    if (!r.ok) return setErro(j.error ?? "Erro a carregar.");
+    setTurmas(j.turmas);
+  }, []);
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function restaurar(t: TurmaLink) {
+    setErro(null);
+    setARestaurar(t.id);
+    const r = await fetch("/api/admin/apagadas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id }) });
+    const j = await r.json();
+    setARestaurar(null);
+    if (!r.ok) return setErro(j.error ?? "Erro a restaurar.");
+    carregar();
+  }
+
+  const f = filtro.trim().toLowerCase();
+  const lista = (turmas ?? []).filter((t) => !f || t.ident.toLowerCase().includes(f));
+
+  return (
+    <section className="bg-white rounded-xl shadow-sm p-5 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+        <div>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">
+            Turmas apagadas {turmas && <span className="font-normal normal-case text-gray-400">· {turmas.length}</span>}
+          </h2>
+          <p className="text-xs text-gray-400 mt-0.5">Saíram da lista da equipa e do QUALIS. Restaurar devolve-as às duas; as respostas do Tally nunca foram apagadas.</p>
+        </div>
+        {turmas && turmas.length > 5 && (
+          <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Filtrar…" className={`${input} sm:w-60`} />
+        )}
+      </div>
+      {erro && <p className="text-red-500 text-xs">{erro}</p>}
+      {!turmas && !erro && <p className="text-sm text-gray-400">A carregar…</p>}
+      {turmas && lista.length === 0 && <p className="text-sm text-gray-400">{f ? "Nada encontrado." : "Nenhuma turma apagada."}</p>}
+      {lista.length > 0 && (
+        <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
+          {lista.map((t) => (
+            <li key={t.id} className="flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2.5">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-500 line-through decoration-gray-300 truncate">{t.ident}</p>
+                <div className="flex flex-wrap gap-1.5 mt-0.5">
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-600">apagada {t.apagadoEm ? dataHora(t.apagadoEm) : ""}</span>
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{t.lingua}</span>
+                  {t.dataInicio && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">início {dataPt(t.dataInicio)}</span>}
+                  {t.respostas > 0 && (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full" style={{ background: `${BRAND.teal}14`, color: BRAND.teal }}>
+                      {t.respostas} resposta{t.respostas > 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={() => restaurar(t)}
+                disabled={aRestaurar === t.id}
+                className="shrink-0 text-xs font-medium px-3 py-1.5 rounded-lg border transition hover:bg-gray-50 disabled:opacity-50"
+                style={{ color: BRAND.teal, borderColor: `${BRAND.teal}55` }}
+              >
+                {aRestaurar === t.id ? "A restaurar…" : "Restaurar"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
