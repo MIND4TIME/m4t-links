@@ -9,17 +9,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
+import TallyCombobox, { type FormTally } from "@/components/TallyCombobox";
 import { BRAND } from "@/lib/brand";
 import { dataPt, type Lingua, type Programa, type ProgramaLingua, type TurmaLink } from "@/lib/links";
-
-interface FormTally {
-  id: string;
-  nome: string;
-  url: string;
-  tipo: "assessment" | "evaluation" | "outro";
-  lingua: Lingua | null;
-  submissoes: number;
-}
 
 const input = "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#3a9fa4]";
 const label = "block text-xs text-gray-500 mb-1";
@@ -181,33 +173,6 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
     onGuardado();
   }
 
-  // Seletor do Tally agrupado: primeiro o tipo do campo (Assessment ou Avaliação), depois o outro tipo,
-  // depois "Outros". Em cada grupo, primeiro a língua que está aberta e os mais usados.
-  const GRUPOS: Record<FormTally["tipo"], string> = { assessment: "Assessment", evaluation: "Avaliação", outro: "Outros (feedback, inquéritos…)" };
-  const escolherTally = (campo: "assessmentUrl" | "evaluationUrl", tipo: "assessment" | "evaluation") => {
-    if (!Array.isArray(forms)) return null;
-    const ordem: FormTally["tipo"][] = tipo === "assessment" ? ["assessment", "evaluation", "outro"] : ["evaluation", "assessment", "outro"];
-    return (
-      <select value="" onChange={(e) => e.target.value && setPl({ [campo]: e.target.value })} className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-600 max-w-[14rem]">
-        <option value="">Escolher do Tally…</option>
-        {ordem.map((g) => {
-          const lista = forms
-            .filter((f) => f.tipo === g)
-            .sort((a, b) => Number(b.lingua === lingua) - Number(a.lingua === lingua) || b.submissoes - a.submissoes);
-          return lista.length ? (
-            <optgroup key={g} label={`${GRUPOS[g]}${g === tipo ? " ✓" : ""}`}>
-              {lista.map((f) => (
-                <option key={f.id} value={f.url}>
-                  {f.lingua ? `${f.lingua} · ` : ""}{f.nome} — {f.submissoes} resp.
-                </option>
-              ))}
-            </optgroup>
-          ) : null;
-        })}
-      </select>
-    );
-  };
-
   return (
     <Modal
       open
@@ -280,8 +245,6 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
             </div>
           </div>
 
-          {forms === "a carregar" && <p className="text-xs text-gray-400">A ler os formulários do Tally…</p>}
-
           {pl ? (
             <div className="space-y-3">
               {(
@@ -291,11 +254,8 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
                 ] as const
               ).map(([campo, nome, tipo]) => (
                 <div key={campo}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs text-gray-500">{nome}</span>
-                    {escolherTally(campo, tipo)}
-                  </div>
-                  <input value={pl[campo] ?? ""} onChange={(e) => setPl({ [campo]: e.target.value || null })} placeholder="https://surveys.mind4time.com/… (sem ?client=)" className={input} />
+                  <label className={label}>{nome}</label>
+                  <TallyCombobox value={pl[campo]} onChange={(url) => setPl({ [campo]: url })} forms={forms} tipo={tipo} lingua={lingua} />
                 </div>
               ))}
               <div>
