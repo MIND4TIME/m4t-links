@@ -5,6 +5,7 @@
 // Os programas (standard e custom) vêm de /admin (Programas); aqui só se escolhem.
 // Identificador = "CLIENTE CODIGO TURMA" — só se pode corrigir enquanto o Tally não tiver respostas.
 // Apagar uma turma tira-a também do QUALIS (folha "Cursos Todos"); as respostas nunca são apagadas.
+// Arquivar só a tira da lista principal (vai para "Turmas arquivadas", recolhida); não mexe no QUALIS.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
@@ -212,15 +213,34 @@ export default function LinksPage() {
     carregar();
   }
 
+  const passaFiltro = useCallback(
+    (t: TurmaLink) => {
+      const f = filtro.trim().toLowerCase();
+      return !f || t.ident.toLowerCase().includes(f) || (t.programaNome ?? "").toLowerCase().includes(f);
+    },
+    [filtro]
+  );
   const grupos = useMemo(() => {
-    const f = filtro.trim().toLowerCase();
     const map = new Map<string, TurmaLink[]>();
     for (const t of dados?.turmas ?? []) {
-      if (f && !t.ident.toLowerCase().includes(f) && !(t.programaNome ?? "").toLowerCase().includes(f)) continue;
+      if (t.arquivadoEm || !passaFiltro(t)) continue;
       (map.get(t.cliente) ?? map.set(t.cliente, []).get(t.cliente)!).push(t);
     }
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [dados, filtro]);
+  }, [dados, passaFiltro]);
+  const arquivadas = useMemo(
+    () => (dados?.turmas ?? []).filter((t) => t.arquivadoEm).sort((a, b) => b.arquivadoEm!.localeCompare(a.arquivadoEm!)),
+    [dados]
+  );
+  const arquivadasVisiveis = arquivadas.filter(passaFiltro);
+
+  async function arquivar(ids: string[], arquivar: boolean) {
+    setErro(null);
+    const r = await fetch("/api/links/arquivar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, arquivar }) });
+    if (!r.ok) setErro((await r.json()).error ?? "Erro a arquivar.");
+    setSelecionadas(new Set());
+    carregar();
+  }
 
   const visiveis = grupos.flatMap(([, ts]) => ts);
   const todasSel = visiveis.length > 0 && visiveis.every((t) => selecionadas.has(t.id));
@@ -371,9 +391,17 @@ export default function LinksPage() {
         <section className="bg-white rounded-xl shadow-sm p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">
-              Turmas {dados && <span className="text-gray-400 font-normal normal-case">· {dados.turmas.length}</span>}
+              Turmas {dados && <span className="text-gray-400 font-normal normal-case">· {dados.turmas.length - arquivadas.length}</span>}
             </h2>
             <div className="flex items-center gap-2">
+              {selecionadas.size > 0 && (
+                <button
+                  onClick={() => arquivar([...selecionadas], true)}
+                  className="text-sm px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition whitespace-nowrap"
+                >
+                  Arquivar {selecionadas.size}
+                </button>
+              )}
               {selecionadas.size > 0 && (
                 <button
                   onClick={() => setApagar(dados!.turmas.filter((t) => selecionadas.has(t.id)))}
@@ -447,6 +475,9 @@ export default function LinksPage() {
                         <button onClick={() => setEditar(t)} className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">
                           Editar
                         </button>
+                        <button onClick={() => arquivar([t.id], true)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition" title="Tirar da lista (fica em Turmas arquivadas). Não mexe no QUALIS.">
+                          Arquivar
+                        </button>
                         <button onClick={() => setApagar([t])} className="text-xs font-medium px-2.5 py-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition" title="Apagar">
                           Apagar
                         </button>
@@ -458,6 +489,53 @@ export default function LinksPage() {
             ))}
           </div>
         </section>
+
+        {/* ── Turmas arquivadas ──────────────────────────────────── */}
+        {arquivadas.length > 0 && (
+          <details className="bg-white rounded-xl shadow-sm p-5 group">
+            <summary className="cursor-pointer list-none select-none">
+              <h2 className="inline text-xs font-bold uppercase tracking-wide text-gray-500">
+                <span className="inline-block transition-transform group-open:rotate-90 mr-1">›</span>
+                Turmas arquivadas{" "}
+                <span className="font-normal normal-case text-gray-400">
+                  · {filtro.trim() ? `${arquivadasVisiveis.length} de ${arquivadas.length}` : arquivadas.length}
+                </span>
+              </h2>
+              <p className="text-xs text-gray-400 mt-0.5">Fora da lista principal. Os links, o QR e o QUALIS continuam iguais.</p>
+            </summary>
+            {arquivadasVisiveis.length === 0 ? (
+              <p className="text-sm text-gray-400 mt-3">Nada encontrado.</p>
+            ) : (
+              <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl mt-3">
+                {arquivadasVisiveis.map((t) => (
+                  <li key={t.id} className="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-500 truncate">{t.ident}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <Chip>{t.lingua}</Chip>
+                        {t.dataInicio && <Chip>início {dataPt(t.dataInicio)}</Chip>}
+                        <Chip>arquivada {new Date(t.arquivadoEm!).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "2-digit", year: "2-digit" })}</Chip>
+                        {t.respostas > 0 && <Chip tom="teal">{t.respostas} resposta{t.respostas > 1 ? "s" : ""}</Chip>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button onClick={() => setVerLinks(t)} title="Link e QR da avaliação" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">
+                        Avaliação
+                      </button>
+                      <button
+                        onClick={() => arquivar([t.id], false)}
+                        className="text-xs font-medium px-3 py-1.5 rounded-lg border transition hover:bg-gray-50"
+                        style={{ color: BRAND.teal, borderColor: `${BRAND.teal}55` }}
+                      >
+                        Restaurar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
+        )}
       </div>
 
       <Modal open={!!verLinks} onClose={() => setVerLinks(null)} title={verLinks?.ident} size="lg">

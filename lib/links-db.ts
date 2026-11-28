@@ -32,7 +32,7 @@ async function respostasPorIdent(idents: string[]): Promise<Map<string, number>>
 
 export async function lerTurmas(ids?: string[], apagadas = false): Promise<TurmaLink[]> {
   const rows = (await db()`
-    select t.id, t.apagado_em as "apagadoEm", t.programa_id as "programaId", t.programa_codigo as "programaCodigo", p.nome as "programaNome",
+    select t.id, t.apagado_em as "apagadoEm", t.arquivado_em as "arquivadoEm", t.programa_id as "programaId", t.programa_codigo as "programaCodigo", p.nome as "programaNome",
            t.lingua, t.cliente, t.turma, to_char(t.data_inicio, 'YYYY-MM-DD') as "dataInicio", t.ident,
            t.assessment_url as "assessmentUrl", t.evaluation_url as "evaluationUrl", t.origem,
            t.criado_em as "criadoEm", t.assessment_enviado_em as "assessmentEnviadoEm"

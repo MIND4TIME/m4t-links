@@ -41,6 +41,7 @@ export interface TurmaLink {
   criadoEm: string;
   assessmentEnviadoEm: string | null;
   apagadoEm?: string | null;
+  arquivadoEm?: string | null; // arquivada pela equipa: fora da lista principal, de resto igual
   respostas: number; // submissões no Tally com este ?client= — com respostas o identificador fica fixo
 }
 
