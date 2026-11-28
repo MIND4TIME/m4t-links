@@ -114,6 +114,8 @@ export function gmailCompose(turma: TurmaLink, pl: ProgramaLingua | null, nomePr
   return `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
 }
 
-/** Link "público" de um formulário do Tally no domínio M4T. */
+/** Domínio personalizado do Tally da M4T (onde vivem os links de partilha com slug). */
 export const TALLY_DOMINIO = "https://surveys.mind4time.com";
-export const linkTally = (formId: string) => `${TALLY_DOMINIO}/r/${formId}`;
+/** Fallback para um formulário sem link de partilha no domínio M4T. Atenção: em
+ *  surveys.mind4time.com o /r/<id> dá 404 nesses formulários — só o tally.so/r/<id> abre. */
+export const linkTally = (formId: string) => `https://tally.so/r/${formId}`;
