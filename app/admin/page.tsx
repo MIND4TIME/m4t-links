@@ -230,33 +230,41 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
 
         <div className="border-t border-gray-100 pt-4 space-y-3">
           <div className="flex items-center justify-between">
+            {/* PT/EN escolhe-se aqui mesmo: clicar numa língua que o programa ainda não tem acrescenta-a. */}
             <div className="inline-flex bg-gray-50 rounded-xl p-1 border border-gray-200/60">
-              {(["PT", "EN"] as Lingua[]).map((l) => (
-                <button
-                  key={l}
-                  onClick={() => temLingua(l) && setLingua(l)}
-                  className={`px-3 py-1 rounded-lg text-sm font-medium transition ${lingua === l && temLingua(l) ? "text-white shadow-sm" : temLingua(l) ? "text-gray-600" : "text-gray-300"}`}
-                  style={lingua === l && temLingua(l) ? { background: BRAND.teal } : undefined}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-3 text-xs text-gray-500">
-              {(["PT", "EN"] as Lingua[]).map((l) => (
-                <label key={l} className="flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={temLingua(l)}
-                    onChange={() => {
-                      alternarLingua(l);
-                      if (!temLingua(l)) setLingua(l);
+              {(["PT", "EN"] as Lingua[]).map((l) => {
+                const tem = temLingua(l);
+                const ativa = lingua === l && tem;
+                return (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => {
+                      if (!tem) alternarLingua(l);
+                      setLingua(l);
                     }}
-                  />
-                  {l}
-                </label>
-              ))}
+                    title={tem ? `Ver ${l}` : `Acrescentar ${l} a este programa`}
+                    className={`px-3 py-1 rounded-lg text-sm font-medium transition ${ativa ? "text-white shadow-sm" : tem ? "text-gray-600 hover:text-gray-900" : "text-gray-400 hover:text-gray-700"}`}
+                    style={ativa ? { background: BRAND.teal } : undefined}
+                  >
+                    {tem ? l : `+ ${l}`}
+                  </button>
+                );
+              })}
             </div>
+            {pl && (
+              <button
+                type="button"
+                onClick={() => {
+                  const outra = p.linguas.find((x) => x.lingua !== lingua)?.lingua;
+                  alternarLingua(lingua);
+                  if (outra) setLingua(outra);
+                }}
+                className="text-xs text-gray-400 hover:text-red-600 transition"
+              >
+                Retirar {lingua}
+              </button>
+            )}
           </div>
 
           {pl ? (
@@ -289,7 +297,7 @@ function EditorPrograma({ inicial, onClose, onGuardado }: { inicial: Rascunho; o
               </div>
             </div>
           ) : (
-            <p className="text-sm text-gray-400">Marca pelo menos uma língua.</p>
+            <p className="text-sm text-gray-400">Escolhe PT ou EN acima para acrescentar uma língua.</p>
           )}
         </div>
         {erro && <p className="text-red-500 text-xs">{erro}</p>}
